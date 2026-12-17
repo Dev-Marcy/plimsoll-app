@@ -42,13 +42,11 @@ import {
 import { LiveUpdates } from "@/components/LiveUpdates";
 import { assetFromSearch } from "@/lib/asset-query";
 import { AssetTitleManager, formatAssetTitle } from "@/lib/asset-title";
-import { config, explorer } from "@/lib/config";
+import { EXTERNAL_REL, config, explorer } from "@/lib/config";
 import { connectWallet, connectedWalletAddress, signXdr } from "@/lib/wallet";
 import { reporterHref } from "@/lib/reporter-profile";
-import { EXTERNAL_REL, config, explorer } from "@/lib/config";
 import { embedCode } from "@/lib/badge";
 import { RECONCILE_DOCS, reconcileSummary, reconcileTime } from "@/lib/reconcile";
-import { connectWallet, signXdr } from "@/lib/wallet";
 import { setLastAsset } from "@/lib/session";
 import {
   contracts,
@@ -59,7 +57,7 @@ import {
   type Origin,
   type ReportView,
 } from "@/lib/data";
-import { useAutoRefresh, useRefreshIntervalSetting } from "@/lib/refresh-interval";
+import { useRefreshIntervalSetting } from "@/lib/refresh-interval";
 import { RefreshControls } from "@/components/RefreshControls";
 import { HistoryChart, type HistoryPoint } from "@/components/HistoryChart";
 import {
@@ -70,7 +68,6 @@ import {
   requestNotificationPermission,
 } from "@/lib/watchlist";
 import { useAutoRefresh } from "@/lib/refresh";
-import { logger } from "@/lib/logger";
 import {
   confirmedIn,
   loadPending,
@@ -132,7 +129,7 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
       const xdr = await contracts.prepareDisputeReport(
         source,
         disputeReport.sac ?? asset?.sac ?? sac,
-        disputeReport.tier ?? Tier.Transcribed,
+        disputeReport.asOf,
       );
       const signed = await signXdr(xdr, source);
       await contracts.submit(signed);
@@ -167,18 +164,33 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
       .catch(() => {/* indexer unavailable; leave history null */});
   }, [sac]);
 
-  const fetch = useCallback(() => {
   const [loadedAsset, setLoadedAsset] = useState<{
     sac: string;
     asset: AssetView | null;
   } | null>(null);
-  const [error, setError] = useState<{ sac: string; message: string } | null>(null);
-  const [now, setNow] = useState(nowSecs());
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const titleManager = useRef<AssetTitleManager | null>(null);
   const currentAsset = loadedAsset?.sac === sac ? loadedAsset.asset : undefined;
   const currentCoverage = currentAsset?.coverage;
-  const currentError = error?.sac === sac ? error.message : null;
+
+  const load = useCallback(async () => {
+    if (!sac) return;
+    const a = await loadAsset(sac);
+    setLoadedAsset({ sac, asset: a });
+    setAsset(a);
+    if (!a) return;
+    const addresses = Object.values(a.reports)
+      .filter((r): r is ReportView => r !== undefined)
+      .map((r) => r.reporter);
+    if (a.supply) addresses.push(a.supply.poster);
+    try {
+      setNames(await loadReporterNames(addresses));
+    } catch (e: unknown) {
+      console.warn("Could not load reporter names", e);
+    }
+  }, [sac]);
+  const { now, refreshing, error, refresh } = useAutoRefresh(load);
+
+  const currentError = error;
   const title =
     query.ok && !currentError && currentAsset && currentCoverage
       ? formatAssetTitle(
@@ -192,73 +204,6 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
           ),
         )
       : null;
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!sac) return;
-    if (cancelRef.current) cancelRef.current();
-    let cancelled = false;
-    cancelRef.current = () => {
-      cancelled = true;
-    };
-    loadAsset(sac)
-      .then((a) => {
-        if (cancelled) return;
-        setAsset(a);
-        setLoadedAsset({ sac, asset: a });
-        setNow(nowSecs());
-        setError(null);
-        if (!a) return;
-        const addresses = Object.values(a.reports)
-          .filter((r): r is ReportView => r !== undefined)
-          .map((r) => r.reporter);
-        if (a.supply) addresses.push(a.supply.poster);
-        loadReporterNames(addresses)
-          .then((n) => {
-            if (!cancelled) setNames(n);
-          })
-          .catch((e: unknown) => console.warn("Could not load reporter names", e));
-          .then(setNames)
-          .catch((e: unknown) => logger.warn("Could not load reporter names", e));
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
-      });
-  const load = useCallback(async () => {
-    if (!sac) return;
-    const a = await loadAsset(sac);
-    setAsset(a);
-    if (!a) return;
-    const addresses = Object.values(a.reports)
-      .filter((r): r is ReportView => r !== undefined)
-      .map((r) => r.reporter);
-    if (a.supply) addresses.push(a.supply.poster);
-    // Names are an improvement on the addresses already shown, not a
-    // precondition for them, so a failed lookup leaves the page as it is.
-    try {
-      setNames(await loadReporterNames(addresses));
-    } catch (e: unknown) {
-      console.warn("Could not load reporter names", e);
-    }
-          .then((loadedNames) => {
-            if (!cancelled) setNames(loadedNames);
-          })
-          .catch((e: unknown) => {
-            if (!cancelled) console.warn("Could not load reporter names", e);
-          });
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setError({ sac, message: e instanceof Error ? e.message : String(e) });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sac]);
-  const { now, refreshing, error, refresh } = useAutoRefresh(load);
-
-  const { refresh } = useAutoRefresh(fetch, intervalValue, sac);
 
   // Reports this browser has signed for the asset but not yet seen confirmed.
   useEffect(() => {
@@ -274,16 +219,6 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
     removePending(confirmedIn(pending, asset));
   }, [asset, pending]);
 
-  // A quiet re-read: a failure leaves the page as it is.
-  const refresh = useCallback(() => {
-    if (!sac) return;
-    loadAsset(sac)
-      .then((fresh) => {
-        if (fresh) setAsset((prev) => mergeFresh(prev, fresh));
-        setNow(nowSecs());
-      })
-      .catch((e: unknown) => console.warn("Could not refresh the asset", e));
-  }, [sac]);
 
   // While something is pending, listen for the indexer's event and swap the
   // confirmed report in as soon as it arrives. A poll backs the stream up, in
@@ -321,13 +256,6 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
     if (sac) setLastAsset(sac);
   }, [sac]);
 
-  // Remember the last asset opened so the homepage can restore it after a
-  // reload. Every navigation path that opens an asset passes through this
-  // page, so storing here keeps the value consistent.
-  useEffect(() => {
-    if (sac) setLastAsset(sac);
-  }, [sac]);
-
   if (!query.ok) {
     return (
       <section className="card mt" aria-labelledby="asset-query-heading">
@@ -347,7 +275,6 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
       </section>
     );
   }
-  if (error && asset === undefined)
   if (currentError)
     return (
       <p className="notice notice-bad" role="alert">
@@ -393,7 +320,7 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
       <p className="sub">
         <Link href={`/asset/history/?sac=${asset.sac}`}>History</Link>
       </p>
-      <LiveUpdates sac={asset.sac} onRefresh={() => setRefresh((n) => n + 1)} />
+      <LiveUpdates sac={asset.sac} onRefresh={refresh} />
       <WatchButton sac={asset.sac} code={asset.code} bps={c?.bps} status={status} />
       <div className="spread">
         <div>
