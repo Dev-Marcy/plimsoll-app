@@ -1295,6 +1295,9 @@ function EmbedBadge({ sac }: { sac: string }) {
             : null}
       </p>
     </section>
+  );
+}
+
 // ---- Watchlist ---------------------------------------------------------------
 
 interface WatchButtonProps {
