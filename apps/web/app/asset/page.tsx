@@ -474,45 +474,12 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
               <th>As of</th>
               <th>Signed by</th>
               <th>Document</th>
-              {watcher ? <th scope="col">Actions</th> : null}
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
             {tiers.flatMap((tier) => {
               const r = asset.reports[tier];
-              return r ? (
-                <ReportRow
-                  key={tier}
-                  report={r}
-                  supply={asset.supply?.amount}
-                  issuer={asset.issuer}
-                  now={now}
-                  name={names.get(r.reporter)}
-                  onDispute={watcher && asset.sac === sac ? () => setSelected(r) : undefined}
-                  onDispute={(rep, bps) => {
-                    setDisputeNotice(null);
-                    setDisputeError(null);
-                    setDisputeReport({
-                      reporter: rep.reporter,
-                      reporterName: names.get(rep.reporter),
-                      asOf: rep.asOf,
-                      bps,
-                      tier: rep.tier,
-                      amount: rep.amount,
-                      sac: asset.sac,
-                    });
-                  }}
-                />
-              ) : (
-                <tr key={tier}>
-                  <td>{tierLabel(tier)}</td>
-                  <td colSpan={watcher ? 6 : 5} className="sub">
-                  <td colSpan={7} className="sub">
-                    No report at this tier.
-                  </td>
-                </tr>
-              );
               // Newest pending report first, above the confirmed one it will replace.
               const rows = pendingFor(pending, asset.sac)
                 .filter((p) => p.tier === tier)
@@ -537,6 +504,19 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
                     issuer={asset.issuer}
                     now={now}
                     name={names.get(r.reporter)}
+                    onDispute={(rep, bps) => {
+                      setDisputeNotice(null);
+                      setDisputeError(null);
+                      setDisputeReport({
+                        reporter: rep.reporter,
+                        reporterName: names.get(rep.reporter),
+                        asOf: rep.asOf,
+                        bps,
+                        tier: rep.tier,
+                        amount: rep.amount,
+                        sac: asset.sac,
+                      });
+                    }}
                   />,
                 );
               } else if (rows.length === 0) {
@@ -698,7 +678,6 @@ function ReportRow({
   issuer: string;
   now: number;
   name?: string;
-  onDispute?: () => void;
   onDispute?: (report: ReportView, bps: number) => void;
   /** Signed by this browser, not yet confirmed by the indexer. */
   pending?: boolean;
@@ -777,18 +756,6 @@ function ReportRow({
           </>
         )}
       </td>
-      {onDispute ? (
-        <td>
-          <button
-            type="button"
-            className="secondary"
-            onClick={onDispute}
-            aria-label={`Dispute ${tierLabel(report.tier)} report`}
-          >
-            Dispute
-          </button>
-        </td>
-      ) : null}
       <td>
         <button
           type="button"
