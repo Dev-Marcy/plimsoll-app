@@ -8,6 +8,14 @@ format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `PlimsollContracts` and `CoveredVaultClient` retry transient RPC failures
+  with configurable exponential backoff. A `RetryPolicy` sets `retries`,
+  `initialDelayMs`, `maxDelayMs`, `backoffFactor`, `jitter`, `signal` and
+  `onRetry`. Contract errors and 4xx answers are not retried; `submit` keeps
+  retrying `TRY_AGAIN_LATER` and still treats `ERROR` as final.
+- `retry`, `computeBackoffDelay`, `isRetryableError`, `normalizeRetryPolicy`
+  and the `RetryPolicy`/`RetryOptions` types are exported for callers that
+  make their own RPC requests.
 - `IndexerClient.reconcileStatus(sac?)` reads `GET /v1/reconcile`, the last run
   of the indexer's state reconciler, optionally for one asset. A `404` from an
   indexer without the endpoint resolves to `null` rather than throwing.

@@ -16,6 +16,7 @@ import {
 import { Buffer } from "buffer";
 import { RegistryError, describeError, parseContractErrorCode } from "./errors";
 import { TESTNET } from "./networks";
+import { retry, type RetryOptions, type RetryPolicy } from "./retry";
 import type {
   AssetMeta,
   AssetRecord,
@@ -56,11 +57,17 @@ export interface PrepareOptions {
   timeoutSeconds?: number;
 }
 
-/** Retry behaviour for `submit` when the RPC answers TRY_AGAIN_LATER. */
-export interface SubmitOptions {
+/**
+ * Retry behaviour for `submit`.
+ *
+ * A TRY_AGAIN_LATER answer and a transient transport failure are retried with
+ * the same backoff as every other RPC call. An ERROR answer is final and is
+ * never retried.
+ */
+export interface SubmitOptions extends RetryPolicy {
   /** Retries after the first attempt. Default 3. */
   retries?: number;
-  /** Delay before the first retry; doubles each time. Default 500. */
+  /** Alias for `initialDelayMs`, kept for callers of the original API. */
   retryDelayMs?: number;
 }
 
@@ -204,7 +211,15 @@ export interface ReservePostArgs {
 export abstract class ContractClient {
   private _server: rpc.Server | undefined;
 
-  constructor(protected readonly network: NetworkConfig) {
+  /**
+   * @param network The network the client reads from and prepares for.
+   * @param retryPolicy Retry behaviour for RPC calls. Defaults to three
+   *   retries with exponential backoff; see {@link RetryPolicy}.
+   */
+  constructor(
+    protected readonly network: NetworkConfig,
+    protected readonly retryPolicy: RetryPolicy = {},
+  ) {
     this._server = undefined;
   }
 
@@ -215,6 +230,11 @@ export abstract class ContractClient {
     return this._server;
   }
 
+  /** Runs one RPC call under the client's retry policy. */
+  protected rpc<T>(call: () => Promise<T>): Promise<T> {
+    return retry(call, this.retryPolicy);
+  }
+
   protected async read(contract: Contract, method: string, args: xdr.ScVal[]): Promise<unknown> {
     const tx = new TransactionBuilder(new Account(READ_SOURCE, "0"), {
       fee: BASE_FEE,
@@ -223,7 +243,7 @@ export abstract class ContractClient {
       .addOperation(contract.call(method, ...args))
       .setTimeout(30)
       .build();
-    const sim = await this.server.simulateTransaction(tx);
+    const sim = await this.rpc(() => this.server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(sim)) {
       throw new ContractCallError(method, sim.error);
     }
@@ -236,7 +256,7 @@ export abstract class ContractClient {
     op: xdr.Operation,
     opts: PrepareOptions = {},
   ): Promise<string> {
-    const account = await this.server.getAccount(source);
+    const account = await this.rpc(() => this.server.getAccount(source));
     const tx = new TransactionBuilder(account, {
       fee: String(opts.fee ?? BASE_FEE),
       networkPassphrase: this.network.networkPassphrase,
@@ -245,7 +265,7 @@ export abstract class ContractClient {
       .setTimeout(opts.timeoutSeconds ?? 300)
       .build();
     try {
-      const prepared = await this.server.prepareTransaction(tx);
+      const prepared = await this.rpc(() => this.server.prepareTransaction(tx));
       return prepared.toXDR();
     } catch (err) {
       throw new ContractCallError("prepare", err instanceof Error ? err.message : String(err));
@@ -312,8 +332,11 @@ export class PlimsollContracts extends ContractClient {
   readonly ledger: Contract;
   readonly registry: Contract;
 
-  constructor(readonly config: NetworkConfig) {
-    super(config);
+  constructor(
+    readonly config: NetworkConfig,
+    retryPolicy: RetryPolicy = {},
+  ) {
+    super(config, retryPolicy);
     this.ledger = new Contract(config.coverageLedgerId);
     this.registry = new Contract(config.reporterRegistryId);
   }
@@ -574,15 +597,17 @@ export class PlimsollContracts extends ContractClient {
   /** Submit a signed transaction and wait for it to land. Returns the hash. */
   async submit(signedXdr: string, opts: SubmitOptions = {}): Promise<string> {
     const tx = TransactionBuilder.fromXDR(signedXdr, this.network.networkPassphrase);
-    const retries = Math.max(0, opts.retries ?? 3);
-    let delay = opts.retryDelayMs ?? 500;
-    let sent = await this.server.sendTransaction(tx);
+    const retryOptions: RetryOptions<rpc.Api.SendTransactionResponse> = {
+      ...this.retryPolicy,
+      ...opts,
+      shouldRetryResult: (response) => response.status === "TRY_AGAIN_LATER",
+    };
+    const initialDelayMs =
+      opts.initialDelayMs ?? opts.retryDelayMs ?? this.retryPolicy.initialDelayMs;
+    if (initialDelayMs !== undefined) retryOptions.initialDelayMs = initialDelayMs;
+
     // TRY_AGAIN_LATER is the RPC asking for a retry: back off, then surface it.
-    for (let i = 0; i < retries && sent.status === "TRY_AGAIN_LATER"; i++) {
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      delay *= 2;
-      sent = await this.server.sendTransaction(tx);
-    }
+    const sent = await retry(() => this.server.sendTransaction(tx), retryOptions);
     if (sent.status === "ERROR" || sent.status === "TRY_AGAIN_LATER") {
       throw new ContractCallError(
         "submit",
