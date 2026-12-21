@@ -8,6 +8,8 @@ format of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `subscribeContractEvents(handlers, options?)`: a type-safe listener for on-chain contract events. It polls Soroban RPC `getEvents` from the latest ledger or a saved cursor and dispatches decoded `asset_listed`, `supply_posted`, `reserve_posted`, `admin_transferred`, `reporter_set` and `reporter_revoked` events to matching handlers.
+- `decodeContractEvent(event)` decodes one RPC event into the `PlimsollContractEvent` union, and `fetchContractEvents(options)` reads a single page.
 - `IndexerClient.reconcileStatus(sac?)` reads `GET /v1/reconcile`, the last run
   of the indexer's state reconciler, optionally for one asset. A `404` from an
   indexer without the endpoint resolves to `null` rather than throwing.
