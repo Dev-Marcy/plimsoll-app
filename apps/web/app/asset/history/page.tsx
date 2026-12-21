@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { ago, bpsToPercent, tierLabel, tierFromName } from "@plimsoll/sdk";
 import type { IndexerReport } from "@plimsoll/sdk";
 import { Skeleton, nowSecs } from "@/components/ui";
+import { ChartPlaceholder } from "@/components/charts";
 import {
   buildCsv,
   downloadCsv,
@@ -251,7 +252,11 @@ function LazyHistoryChart({ rows }: { rows: ChartRow[] }) {
 
   return (
     <div ref={containerRef} style={{ minHeight: 160 }}>
-      {visible ? <HistoryChart rows={rows} /> : null}
+      {visible ? (
+        <HistoryChart rows={rows} />
+      ) : (
+        <ChartPlaceholder height={160} label="Coverage history chart" />
+      )}
     </div>
   );
 }
