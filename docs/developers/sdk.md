@@ -4,6 +4,9 @@
 contracts through RPC simulation, builds prepared transactions for writes, and
 wraps the indexer API. It never holds keys.
 
+Already calling Soroban RPC directly? See the
+[guide to migrating from direct RPC calls](migration.md).
+
 ## Read coverage
 
 ```ts
