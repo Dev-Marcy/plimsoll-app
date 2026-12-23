@@ -96,11 +96,39 @@ export default function AssetPage() {
 }
 
 function AssetDetail() {
-  const query = assetFromSearch(useSearchParams().toString(), config.network.networkPassphrase);
-  return <AssetContent key={query.ok ? query.sac : ""} query={query} />;
+  const search = useSearchParams();
+  const tab = search.get("tab") ?? "reports";
+  const query = assetFromSearch(search.toString(), config.network.networkPassphrase);
+  return <AssetContent key={query.ok ? query.sac : ""} query={query} tab={tab} />;
 }
 
-function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) {
+function TabNav({
+  tabs,
+  active,
+  onTabChange,
+}: {
+  tabs: Record<string, string>;
+  active: string;
+  onTabChange: (tab: string) => void;
+}) {
+  return (
+    <div className="tab-nav" style={{ display: "flex", gap: 8, marginBottom: 24 }}>
+      {Object.entries(tabs).map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          className={`tab-btn ${active === label ? "active" : ""}`}
+          onClick={() => onTabChange(key)}
+          style={{ padding: "6px 12px", fontSize: "0.85rem", borderRadius: "4px" }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AssetContent({ query, tab }: { query: ReturnType<typeof assetFromSearch>; tab?: string }) {
   const sac = query.ok ? query.sac : "";
   const [assetState, setAsset] = useState<AssetView | null | undefined>(undefined);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
@@ -110,6 +138,15 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
   const [disputeError, setDisputeError] = useState<string | null>(null);
   const [disputeNotice, setDisputeNotice] = useState<string | null>(null);
+  const tabNames = {
+    reports: "Reports",
+    details: "Details",
+    supply: "Supply",
+  };
+  const tabKey = typeof tab !== "undefined" ? tab : "reports";
+  const [activeTab, setActiveTab] = useState(
+    tabNames[tabKey as keyof typeof tabNames] || tabNames.reports,
+  );
 
   const handleConfirmDispute = async () => {
     if (!disputeReport) return;
@@ -300,6 +337,13 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
   const status = statusOf(c?.bps, c?.reportAsOf, c?.supplyPostedAt, now);
   const tiers = [Tier.AuditorSigned, Tier.IssuerSigned, Tier.Transcribed];
 
+  const setTab = (tabKey: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tabKey);
+    window.history.pushState({}, "", url.pathname + url.search);
+    setActiveTab(tabNames[tabKey as keyof typeof tabNames] || tabNames.reports);
+  };
+
   return (
     <>
       <Breadcrumb
@@ -348,7 +392,7 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
             <StatusPill status={status} />
             {c ? <TierPill tier={c.tier} /> : null}
             <Link
-              href={`/share/?sac=${encodeURIComponent(asset.sac)}`}
+              href={`/share/?sac=${encodeURIComponent(asset.sac)}&tab=${encodeURIComponent(tabKey)}`}
               className="button secondary"
               style={{ padding: "6px 12px", fontSize: "0.85rem" }}
             >
@@ -367,6 +411,8 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
           </div>
         </div>
       </div>
+
+      <TabNav tabs={tabNames} active={activeTab} onTabChange={setTab} />
 
       <section className="card mt" aria-labelledby="coverage-h">
         <h2 id="coverage-h" className="sr-only">
