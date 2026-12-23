@@ -42,18 +42,21 @@ function event(
   } as rpc.Api.EventResponse;
 }
 
-const map = (fields: Record<string, unknown>) =>
-  nativeToScVal(fields, { type: "map" as never });
+const map = (fields: Record<string, unknown>) => nativeToScVal(fields, { type: "map" as never });
 
 describe("decodeContractEvent", () => {
   it("decodes supply_posted", () => {
     const decoded = decodeContractEvent(
-      event(LEDGER, [sym("supply_posted"), addr(SAC)], map({
-        amount: 10_000_000_000n,
-        ledger: 5034657,
-        breakdown_hash: Buffer.alloc(32, 1),
-        poster: REPORTER,
-      })),
+      event(
+        LEDGER,
+        [sym("supply_posted"), addr(SAC)],
+        map({
+          amount: 10_000_000_000n,
+          ledger: 5034657,
+          breakdown_hash: Buffer.alloc(32, 1),
+          poster: REPORTER,
+        }),
+      ),
     );
     expect(decoded).toMatchObject({
       type: "supply_posted",
@@ -92,11 +95,7 @@ describe("decodeContractEvent", () => {
 
   it("decodes asset_listed", () => {
     const decoded = decodeContractEvent(
-      event(
-        LEDGER,
-        [sym("asset_listed"), addr(SAC)],
-        map({ code: "PUSD", issuer: REPORTER }),
-      ),
+      event(LEDGER, [sym("asset_listed"), addr(SAC)], map({ code: "PUSD", issuer: REPORTER })),
     );
     expect(decoded).toMatchObject({
       type: "asset_listed",
@@ -154,9 +153,7 @@ describe("decodeContractEvent", () => {
 describe("fetchContractEvents", () => {
   it("requests configured contracts and decodes a page", async () => {
     const getEvents = vi.fn(async (req: rpc.Api.GetEventsRequest) => {
-      expect(req.filters).toEqual([
-        { type: "contract", contractIds: [LEDGER, REGISTRY] },
-      ]);
+      expect(req.filters).toEqual([{ type: "contract", contractIds: [LEDGER, REGISTRY] }]);
       expect("cursor" in req && req.cursor).toBe("cursor-1");
       return {
         events: [
@@ -299,7 +296,10 @@ describe("subscribeContractEvents", () => {
 
     const factory = vi.fn();
     const aborted = AbortSignal.abort();
-    subscribeContractEvents({}, { server: { getEvents: factory, getLatestLedger: factory }, signal: aborted });
+    subscribeContractEvents(
+      {},
+      { server: { getEvents: factory, getLatestLedger: factory }, signal: aborted },
+    );
     expect(factory).not.toHaveBeenCalled();
   });
 });

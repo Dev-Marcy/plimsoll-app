@@ -320,7 +320,12 @@ export async function fetchContractEvents(
   const network = options.network ?? TESTNET;
   const server = options.server ?? rpcServer(network);
   const filters = filtersFor(network, options.contractIds);
-  const request = pageRequest(filters, options.cursor, options.startLedger, options.limit ?? DEFAULT_LIMIT);
+  const request = pageRequest(
+    filters,
+    options.cursor,
+    options.startLedger,
+    options.limit ?? DEFAULT_LIMIT,
+  );
   const response = await server.getEvents(request);
   const events: PlimsollContractEvent[] = [];
   for (const raw of response.events) {
