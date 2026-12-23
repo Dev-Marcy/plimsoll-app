@@ -262,6 +262,24 @@ describe("PlimsollContracts writes", () => {
     expect(scValToNative(call.args[0]!)).toBe(reporter);
   });
 
+  it("encodes top_up_stake and reduce_stake with i128 stroops", async () => {
+    const client = new PlimsollContracts(config);
+    const admin = Keypair.random().publicKey();
+    const reporter = Keypair.random().publicKey();
+    vi.spyOn(client.server, "getAccount").mockResolvedValue(new Account(admin, "1"));
+    vi.spyOn(client.server, "prepareTransaction").mockImplementation(async (tx) => tx as never);
+    for (const [fn, prepare] of [
+      ["top_up_stake", () => client.prepareTopUpStake(admin, reporter, 15_000_000n)],
+      ["reduce_stake", () => client.prepareReduceStake(admin, reporter, 5_000_000n)],
+    ] as const) {
+      const call = invocationOf(await prepare());
+      expect(String(call.functionName)).toBe(fn);
+      expect(scValToNative(call.args[0]!)).toBe(reporter);
+      expect(scValToNative(call.args[1]!)).toBe(fn === "top_up_stake" ? 15_000_000n : 5_000_000n);
+    }
+    await expect(client.prepareTopUpStake(admin, reporter, 0n)).rejects.toThrow(/positive/);
+  });
+
   it("validates names by UTF-8 byte length before preparing", async () => {
     const client = new PlimsollContracts(config);
     const admin = Keypair.random().publicKey();

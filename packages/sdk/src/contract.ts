@@ -567,6 +567,12 @@ export class PlimsollContracts extends ContractClient {
     return Number((reporterAmount * 100n) / cov.reserves);
   }
 
+  /** Tracked stake of a reporter, in stroops (0 when none recorded). */
+  async stakeOf(reporter: string): Promise<bigint> {
+    const v = await this.read(this.registry, "stake_of", [addr(reporter)]);
+    return typeof v === "bigint" ? v : BigInt(String(v ?? 0));
+  }
+
   async registryAdmin(): Promise<string> {
     return String(await this.read(this.registry, "admin", []));
   }
@@ -697,6 +703,39 @@ export class PlimsollContracts extends ContractClient {
 
   async prepareRevoke(admin: string, reporter: string, opts?: PrepareOptions): Promise<string> {
     return this.prepare(admin, this.registry.call("revoke", addr(reporter)), opts);
+  }
+
+  /**
+   * Deposit into a reporter's tracked stake (`top_up_stake`). Registry-admin
+   * only; this records stake, it does not transfer tokens.
+   */
+  async prepareTopUpStake(
+    admin: string,
+    reporter: string,
+    amountStroops: bigint,
+    opts?: PrepareOptions,
+  ): Promise<string> {
+    if (amountStroops <= 0n) throw new RangeError("stake amount must be positive");
+    return this.prepare(
+      admin,
+      this.registry.call("top_up_stake", addr(reporter), i128(amountStroops)),
+      opts,
+    );
+  }
+
+  /** Withdraw from tracked stake (`reduce_stake`). Registry-admin only. */
+  async prepareReduceStake(
+    admin: string,
+    reporter: string,
+    amountStroops: bigint,
+    opts?: PrepareOptions,
+  ): Promise<string> {
+    if (amountStroops <= 0n) throw new RangeError("stake amount must be positive");
+    return this.prepare(
+      admin,
+      this.registry.call("reduce_stake", addr(reporter), i128(amountStroops)),
+      opts,
+    );
   }
 
   /** Submit a signed transaction and wait for it to land. Returns the hash. */

@@ -21,6 +21,7 @@ const NAV = [
   { href: "/analytics/", label: "Analytics" },
   { href: "/report/", label: "Post a report" },
   { href: "/list/", label: "List an asset" },
+  { href: "/stake/", label: "Reporter stake" },
   { href: "/integrate/", label: "Integrate" },
   { href: "/about/", label: "How it works" },
   { href: "/settings/", label: "Alert settings" },
