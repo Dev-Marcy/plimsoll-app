@@ -90,41 +90,24 @@ To estimate resource fees before signing, use `estimateFee(operation)` or
 `plimsoll.estimateFee(operation)`, which returns the fee in stroops or `0` on
 simulation failure.
 
-## Retries
+### Dry-run a transaction
 
-Every RPC call a client makes (`simulateTransaction`, `getAccount`,
-`prepareTransaction` and `sendTransaction`) is retried when it fails for a
-transient reason: a network error, a timeout, a 429 rate limit or a 5xx answer.
-A contract error or any other 4xx answer is returned at once, because another
-attempt cannot change it. `submit` also retries a `TRY_AGAIN_LATER` answer and
-never retries `ERROR`.
+`plimsoll.simulate(xdrOrOperation)` runs Soroban simulation without signing or
+broadcasting, and returns `{ ok, result, error, minResourceFee, auth, events }`.
+`simulatePrepared(xdr)` dry-runs the unsigned XDR from a `prepare*` method;
+`simulateOperation(op, opts?)` dry-runs a bare operation. A contract error
+comes back as `ok: false` and `error`, not thrown.
 
-The default is three retries, waiting 500 ms and doubling the wait each time,
-up to 30 seconds. Configure it on the client, or override it for one `submit`:
+### Offline coverage
 
-```ts
-import { PlimsollContracts, TESTNET } from "@plimsoll/sdk";
+`new OfflineCoverageCache(plimsoll)` stores each successful `coverage` read in
+IndexedDB. When the live read fails, the last-known reading is returned with
+`fromCache: true`; if nothing is cached the original error is rethrown.
+Pass a custom `OfflineStore` (or `MemoryStore`) to use another backend.
 
-const plimsoll = new PlimsollContracts(TESTNET, {
-  retries: 5,
-  initialDelayMs: 250,
-  maxDelayMs: 8_000,
-  backoffFactor: 2,
-  jitter: 0.2,
-  onRetry: ({ attempt, delayMs, error }) =>
-    console.warn(`RPC retry ${attempt} in ${delayMs}ms`, error),
-});
-
-// A transaction signed by your wallet.
-const signedXdr = "AAAA...";
-
-await plimsoll.submit(signedXdr, { retries: 1, retryDelayMs: 100 });
-```
-
-`CoveredVaultClient` takes the same policy as its third argument. Pass a
-`signal` to cancel a pending call or the wait between attempts. `retry`,
-`computeBackoffDelay` and `isRetryableError` are exported for your own RPC
-calls.
+Concurrent identical contract reads and indexer GET requests are merged into
+one in-flight request automatically; `RequestDeduplicator` is exported for
+other queries.
 
 ## Query the indexer
 
@@ -150,6 +133,14 @@ for (const asset of await indexer.listAssets(Tier.IssuerSigned)) {
 `IndexerClient` takes an optional `fetch` implementation as its second
 argument. A non-2xx response throws `IndexerError`, which carries the HTTP
 `status`.
+
+### Walk every page
+
+`indexer.reporterReportsAll(address, query?, { maxPages? })` follows `nextBefore`
+until the last page and returns `{ reports, complete, pages }`. `complete` is
+false when the walk stopped at `maxPages` (default 100) or the cursor did not
+move older. `collectPages` and `collectReporterReports` are exported for other
+cursor-paginated queries.
 
 ### Stream new reports
 
