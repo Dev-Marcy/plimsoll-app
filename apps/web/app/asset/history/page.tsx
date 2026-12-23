@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ago, bpsToPercent, tierLabel, tierFromName } from "@plimsoll/sdk";
 import type { IndexerReport } from "@plimsoll/sdk";
-import { Skeleton, nowSecs } from "@/components/ui";
+import { CopyButton, Skeleton, nowSecs } from "@/components/ui";
 import { ChartPlaceholder } from "@/components/charts";
 import {
   buildCsv,
