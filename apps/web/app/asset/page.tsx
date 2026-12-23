@@ -29,6 +29,7 @@ import {
   HashVerificationStatus,
   Skeleton,
   Stat,
+  StatusDot,
   StatusPill,
   TierLegend,
   TierPill,
@@ -40,6 +41,7 @@ import {
   type HashVerificationState,
 } from "@/components/ui";
 import { LiveUpdates } from "@/components/LiveUpdates";
+import { CsvExportButton } from "@/components/CsvExportButton";
 import { assetFromSearch } from "@/lib/asset-query";
 import { AssetTitleManager, formatAssetTitle } from "@/lib/asset-title";
 import { EXTERNAL_REL, config, explorer } from "@/lib/config";
@@ -342,6 +344,7 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
             onRefresh={refresh}
           />
           <div className="row">
+            <StatusDot status={status} />
             <StatusPill status={status} />
             {c ? <TierPill tier={c.tier} /> : null}
             <Link
@@ -432,17 +435,26 @@ function AssetContent({ query }: { query: ReturnType<typeof assetFromSearch> }) 
       </div>
 
       <div className="spread">
-        <h2>Reserve reports</h2>
-        {!watcher && Object.values(asset.reports).some(Boolean) ? (
-          <button
-            type="button"
-            className="secondary"
-            onClick={connectWatcher}
-            disabled={connecting}
-          >
-            {connecting ? "Checking wallet…" : "Connect watcher wallet"}
-          </button>
-        ) : null}
+        <div>
+          <h2>Reserve reports</h2>
+        </div>
+        <div className="row" style={{ gap: 8 }}>
+          <CsvExportButton
+            rows={reportCsvRows(asset, pending, names)}
+            filename="plimsoll-reserve-reports"
+            label="Export CSV"
+          />
+          {!watcher && Object.values(asset.reports).some(Boolean) ? (
+            <button
+              type="button"
+              className="secondary"
+              onClick={connectWatcher}
+              disabled={connecting}
+            >
+              {connecting ? "Checking wallet…" : "Connect watcher wallet"}
+            </button>
+          ) : null}
+        </div>
       </div>
       {walletStatus ? (
         <p className="sub" role="status">
@@ -707,6 +719,52 @@ function ReportRow({
   );
 }
 
+function reportCsvRows(
+  asset: AssetView,
+  pending: PendingReport[],
+  names: ReadonlyMap<string, string>,
+) {
+  const supply = asset.supply?.amount;
+  const rows: Array<{
+    tier: string;
+    reserves: string;
+    covers: string;
+    asOf: string;
+    signedBy: string;
+    document: string;
+    documentHash: string;
+    status: string;
+  }> = [];
+
+  for (const tier of [Tier.AuditorSigned, Tier.IssuerSigned, Tier.Transcribed]) {
+    const r = asset.reports[tier];
+    if (r) rows.push(reportCsvRow(r, supply, names, "Confirmed"));
+  }
+  for (const p of pendingFor(pending, asset.sac)) {
+    rows.push(reportCsvRow(toView(p), supply, names, "Pending"));
+  }
+  return rows;
+}
+
+function reportCsvRow(
+  report: ReportView,
+  supply: bigint | undefined,
+  names: ReadonlyMap<string, string>,
+  status: string,
+) {
+  const bps = supply && supply > 0n ? Number((report.amount * 10_000n) / supply) : 0;
+  return {
+    tier: tierLabel(report.tier),
+    reserves: formatUnits(report.amount),
+    covers: bpsToPercent(bps) ?? "—",
+    asOf: new Date(report.asOf * 1000).toISOString().slice(0, 10),
+    signedBy: names.get(report.reporter) ?? shortAddress(report.reporter),
+    document: report.docUri,
+    documentHash: shortAddress(report.docHash, 8),
+    status,
+  };
+}
+
 type CheckState =
   | { kind: "idle" }
   | { kind: "busy" }
@@ -937,8 +995,8 @@ function SupplySection({
         <a className="mono" href={explorer.account(poster)} target="_blank" rel="noreferrer">
           {shortAddress(poster)}
         </a>{" "}
-        <CopyButton value={poster} label="supply poster address" variant="icon" />. Breakdown hash <code className="break">{hash}</code>{" "}
-        <CopyButton value={hash} label="breakdown hash" />
+        <CopyButton value={poster} label="supply poster address" variant="icon" />. Breakdown hash{" "}
+        <code className="break">{hash}</code> <CopyButton value={hash} label="breakdown hash" />
       </p>
       {breakdown ? (
         <div className="table-wrap">

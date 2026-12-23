@@ -112,6 +112,8 @@ describe("column visibility", () => {
     hidden = toggleColumn(COLUMNS, hidden, "note");
     expect(visibleColumns(COLUMNS, hidden).map((column) => column.id)).toEqual(["note"]);
     hidden = toggleColumn(COLUMNS, hidden, "name");
+    expect(visibleColumns(COLUMNS, hidden).map((column) => column.id)).toEqual(["name", "note"]);
+    hidden = toggleColumn(COLUMNS, hidden, "amount");
     expect(visibleColumns(COLUMNS, hidden)).toHaveLength(3);
   });
 });
