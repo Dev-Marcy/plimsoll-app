@@ -4,6 +4,10 @@
 contracts through RPC simulation, builds prepared transactions for writes, and
 wraps the indexer API. It never holds keys.
 
+For React applications, [`@plimsoll/react`](../../packages/react/README.md)
+provides `useCoverageStatus`, `useReports`, and `useReporter` hooks over the
+SDK's indexer and contract clients.
+
 ## Read coverage
 
 ```ts
