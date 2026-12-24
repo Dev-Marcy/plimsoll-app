@@ -142,14 +142,12 @@ function ReporterProfile({ address }: { address: string }) {
           </p>
           <DecayChart
             now={now}
-            points={data.assets.map(
-              (a): DecayPoint => ({
-                sac: a.sac,
-                code: a.code ?? null,
-                bps: a.bps ?? null,
-                latestPostedAt: a.latestPostedAt,
-              }),
-            )}
+            points={data.assets.map((a): DecayPoint => ({
+              sac: a.sac,
+              code: a.code ?? null,
+              bps: a.bps ?? null,
+              latestPostedAt: a.latestPostedAt,
+            }))}
           />
         </section>
       ) : null}
